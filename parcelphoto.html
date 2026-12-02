@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcel Photo Generator</title>
+<style>
+:root{--ink:#262626;--muted:#777;--line:#dedbd5;--paper:#fff;--bg:#f4f1eb;--accent:#333}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:24px clamp(16px,4vw,42px);background:#292724;color:#fff}
+header h1{margin:0 0 5px;font-size:clamp(22px,3vw,30px)}header p{margin:0;color:#d8d2c8}
+main{max-width:1450px;margin:auto;padding:22px clamp(12px,3vw,32px) 48px}
+.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:0 3px 14px #00000008}
+h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:12px}
+.field label{display:block;font-size:13px;font-weight:650;margin:0 0 5px}.field input,.field select{width:100%;padding:11px;border:1px solid #cfcac2;border-radius:8px;background:#fff;font:inherit}
+.files{display:grid;grid-template-columns:1fr 1fr;gap:14px}.filebox{border:1px dashed #bdb7ad;padding:13px;border-radius:10px}.filebox small{display:block;color:var(--muted);margin-top:5px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+button{border:0;border-radius:9px;padding:11px 16px;font-weight:700;font-size:14px;cursor:pointer;background:#292724;color:#fff}
+button.secondary{background:#eeeae4;color:#292724;border:1px solid #d8d2c8}button:disabled{opacity:.5;cursor:wait}
+.note{font-size:13px;color:#69645d;margin:10px 0 0}
+.outputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+figure{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+figure canvas{display:block;width:100%;height:auto;background:#e8e3da}
+figcaption{padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:650}
+figcaption span{font-size:12px;color:#777;font-weight:500}
+figcaption button{padding:8px 11px;font-size:12px}
+.status{font-size:13px;color:#655f56;margin-left:3px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.outputs{grid-template-columns:1fr}.files{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>Parcel Photo Generator</h1><p>Dimensions, weight aur shipping label daaliye — 4 consistent parcel views generate kijiye.</p></header>
+<main>
+<section class="panel">
+<h2>1. Parcel ki details</h2>
+<div class="grid">
+<div class="field"><label for="length">Length (cm)</label><input id="length" type="number" min="1" max="150" step="0.1" value="20"></div>
+<div class="field"><label for="breadth">Breadth (cm)</label><input id="breadth" type="number" min="1" max="150" step="0.1" value="15"></div>
+<div class="field"><label for="height">Height (cm)</label><input id="height" type="number" min="1" max="150" step="0.1" value="6"></div>
+<div class="field"><label for="weight">Weight (grams)</label><input id="weight" type="number" min="1" max="50000" step="1" value="350"></div>
+</div>
+<p class="note">Dimensions outer bubble-wrap parcel ki honi chahiye. 4 × 6 inch label ka proportion automatically maintain hota hai.</p>
+</section>
+<section class="panel">
+<h2>2. Label aur background photo</h2>
+<div class="files">
+<div class="filebox"><div class="field"><label for="labelFile">Shipping label image (JPG / PNG)</label><input id="labelFile" type="file" accept="image/*"></div><small>Label image parcel ke top face par perspective ke saath fit hogi. Label ko 4 × 6 inch ke ratio mein crop/prepare karein.</small></div>
+<div class="filebox"><div class="field"><label for="bgFile">Aapki jagah ki clean background photo (optional)</label><input id="bgFile" type="file" accept="image/*"></div><small>Best result ke liye same marble floor ki photo dein jisme purana parcel na ho. Photo ka background sabhi 4 views mein same rahega.</small></div>
+</div>
+<div class="actions"><button id="generate">Generate 4 Photos</button><button class="secondary" id="reset">Reset</button><span class="status" id="status">Ready</span></div>
+<p class="note">Agar background photo upload nahi karte, app warm marble-style background banayegi. Uploaded background ko replace ya retouch nahi kiya jayega.</p>
+</section>
+<section class="panel">
+<h2>3. Generated photos</h2>
+<div class="outputs">
+<figure><canvas id="c0" width="1200" height="900"></canvas><figcaption>01 · Top view with label <button data-download="0">Download PNG</button></figcaption></figure>
+<figure><canvas id="c1" width="1200" height="900"></canvas><figcaption>02 · Front-side angle <button data-download="1">Download PNG</button></figcaption></figure>
+<figure><canvas id="c2" width="1200" height="900"></canvas><figcaption>03 · Opposite-side angle <button data-download="2">Download PNG</button></figcaption></figure>
+<figure><canvas id="c3" width="1200" height="900"></canvas><figcaption>04 · On weighing scale <button data-download="3">Download PNG</button></figcaption></figure>
+</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let labelImg=null,bgImg=null;
+function loadFile(file,cb){if(!file)return;const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{cb(im);URL.revokeObjectURL(u)};im.src=u}
+$('labelFile').addEventListener('change',e=>loadFile(e.target.files[0],im=>{labelImg=im;$('status').textContent='Label loaded'}));
+$('bgFile').addEventListener('change',e=>loadFile(e.target.files[0],im=>{bgImg=im;$('status').textContent='Background loaded'}));
+function marble(ctx){
+ ctx.fillStyle='#d9d4c9';ctx.fillRect(0,0,1200,900);
+ let g=ctx.createLinearGradient(0,0,1200,900);g.addColorStop(0,'#e6e1d7');g.addColorStop(.55,'#d5cfc3');g.addColorStop(1,'#c9c1b4');ctx.fillStyle=g;ctx.fillRect(0,0,1200,900);
+ // fine, subdued marble veins
+ for(let i=0;i<18;i++){let x=(i*197+83)%1300,y=(i*113+40)%920;ctx.beginPath();ctx.moveTo(x-180,y);ctx.bezierCurveTo(x-60,y-35,x+70,y+35,x+230,y-12);ctx.strokeStyle=i%3?'rgba(126,111,91,.10)':'rgba(255,255,255,.22)';ctx.lineWidth=i%4+1;ctx.stroke()}
+}
+function background(ctx){
+ if(bgImg){let s=Math.max(1200/bgImg.width,900/bgImg.height),w=bgImg.width*s,h=bgImg.height*s;ctx.drawImage(bgImg,(1200-w)/2,(900-h)/2,w,h)}
+ else marble(ctx);
+}
+function polygon(ctx,pts,fill,stroke='#777',lw=2){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}
+function bubbleTexture(ctx,pts,spacing=22){
+ ctx.save();ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.clip();
+ let minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minY=Math.min(...pts.map(p=>p.y)),maxY=Math.max(...pts.map(p=>p.y));
+ for(let y=minY;y<maxY+spacing;y+=spacing)for(let x=minX;x<maxX+spacing;x+=spacing){
+  ctx.beginPath();ctx.arc(x+(Math.floor(y/spacing)%2)*spacing/2,y,spacing*.38,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,.17)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.42)';ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.arc(x-spacing*.09,y-spacing*.10,spacing*.15,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.25)';ctx.fill();
+ }
+ ctx.strokeStyle='rgba(255,255,255,.36)';ctx.lineWidth=5;ctx.stroke();ctx.restore();
+}
+function mapPoint(origin,u,v,a,b){return{x:origin.x+u.x*a+v.x*b,y:origin.y+u.y*a+v.y*b}}
+function drawLabel(ctx,top,label){
+ if(!label)return;
+ const [A,B,C,D]=top;ctx.save();ctx.beginPath();[A,B,C,D].forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.clip();
+ // affine approximation: map rectangular image onto top parallelogram
+ ctx.transform((B.x-A.x)/label.width,(B.y-A.y)/label.width,(D.x-A.x)/label.height,(D.y-A.y)/label.height,A.x,A.y);
+ ctx.drawImage(label,0,0,label.width,label.height);ctx.restore();
+}
+function drawParcel(ctx,view,withLabel=true){
+ const L=+$('length').value,B=+$('breadth').value,H=+$('height').value;
+ const scale= Math.min(27,620/Math.max(L,B,H*1.7));
+ const angle=[-.12,.48,-.58,.18][view],cs=Math.cos(angle),sn=Math.sin(angle);
+ const ux={x:cs*L*scale,y:sn*L*scale*.48},vy={x:-sn*B*scale,y:cs*B*scale*.48};
+ const hv={x:0,y:-H*scale};
+ const origin={x:600-(ux.x+vy.x)/2,y:540-(ux.y+vy.y)/2};
+ const p=(a,b,z=0)=>({x:origin.x+ux.x*a+vy.x*b,y:origin.y+ux.y*a+vy.y*b+z});
+ const A=p(0,0),B1=p(1,0),C=p(1,1),D=p(0,1),Ah=p(0,0,hv.y),Bh=p(1,0,hv.y),Ch=p(1,1,hv.y),Dh=p(0,1,hv.y);
+ // shadow
+ ctx.save();ctx.filter='blur(22px)';ctx.fillStyle='rgba(0,0,0,.24)';ctx.beginPath();ctx.ellipse(600,590,Math.max(120,(L+B)*scale*.42),Math.max(35,(L+B)*scale*.16),0,0,Math.PI*2);ctx.fill();ctx.restore();
+ // visible sides and top
+ const side1=[A,B1,Bh,Ah],side2=[B1,C,Ch,Bh],top=[Ah,Bh,Ch,Dh];
+ polygon(ctx,side1,'rgba(226,226,222,.72)','#a7a7a1',3);bubbleTexture(ctx,side1,22);
+ polygon(ctx,side2,'rgba(210,211,208,.78)','#a7a7a1',3);bubbleTexture(ctx,side2,22);
+ polygon(ctx,top,'rgba(239,240,237,.66)','#aaa9a4',3);bubbleTexture(ctx,top,22);
+ // wrap overlap seams
+ ctx.strokeStyle='rgba(255,255,255,.72)';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(Ah.x,Ah.y+12);ctx.lineTo(Bh.x,Bh.y+12);ctx.stroke();
+ if(withLabel&&labelImg){drawLabel(ctx,top,labelImg)}
+ else if(withLabel){
+  // neutral blank 4x6 shipping label placeholder
+  const [q1,q2,q3,q4]=top;ctx.save();ctx.globalAlpha=.9;
+  const w=labelImg?labelImg.width:400,h=labelImg?labelImg.height:600;
+  const pts=[q1,q2,q3,q4];ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fillStyle='#f9f8f4';ctx.fill();ctx.strokeStyle='#777';ctx.lineWidth=2;ctx.stroke();
+  ctx.restore();
+ }
+}
+function drawScale(ctx,weight){
+ // scale body in foreground, digital display visible
+ ctx.save();ctx.shadowColor='rgba(0,0,0,.25)';ctx.shadowBlur=22;ctx.fillStyle='#262b36';
+ ctx.beginPath();ctx.roundRect(390,675,420,155,35);ctx.fill();ctx.shadowBlur=0;
+ ctx.fillStyle='#f1f0e9';ctx.beginPath();ctx.roundRect(420,645,360,58,22);ctx.fill();
+ ctx.fillStyle='#171b23';ctx.beginPath();ctx.roundRect(470,720,260,70,12);ctx.fill();
+ ctx.fillStyle='#b7c4b1';ctx.beginPath();ctx.roundRect(520,731,160,44,5);ctx.fill();
+ ctx.fillStyle='#18221b';ctx.font='bold 48px monospace';ctx.textAlign='center';ctx.fillText(String(Math.round(weight))+' g',600,768);
+ ctx.fillStyle='#c9cbd0';ctx.font='bold 16px Arial';ctx.fillText('DIGITAL WEIGHING SCALE',600,814);
+ ctx.restore();
+}
+function render(i){
+ const canvas=$('c'+i),ctx=canvas.getContext('2d');ctx.clearRect(0,0,1200,900);background(ctx);
+ if(i===3){drawScale(ctx,+$('weight').value);drawParcel(ctx,3,true)}
+ else drawParcel(ctx,i,true);
+}
+function validate(){
+ for(const id of ['length','breadth','height','weight']){const n=+$(id).value;if(!Number.isFinite(n)||n<=0){alert('Kripya sabhi dimensions aur weight positive number mein daalein.');return false}}
+ return true;
+}
+function generate(){if(!validate())return;$('generate').disabled=true;$('status').textContent='Rendering...';requestAnimationFrame(()=>{for(let i=0;i<4;i++)render(i);$('status').textContent='4 photos ready';$('generate').disabled=false})}
+$('generate').addEventListener('click',generate);
+$('reset').addEventListener('click',()=>{['length','breadth','height','weight'].forEach((id,i)=>$(id).value=[20,15,6,350][i]);$('labelFile').value='';$('bgFile').value='';labelImg=bgImg=null;generate()});
+document.querySelectorAll('[data-download]').forEach(btn=>btn.addEventListener('click',()=>{const i=+btn.dataset.download;const a=document.createElement('a');a.download='parcel-view-'+(i+1)+'.png';a.href=$('c'+i).toDataURL('image/png');a.click()}));
+generate();
+</script>
+</body></html>
